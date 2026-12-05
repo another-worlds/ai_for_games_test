@@ -150,15 +150,25 @@ const md=(a,n)=>((a%n)+n)%n;
 const LC=['#da7756','#f2efe9','#7fa7c9','#e5484d'];
 const KEYS=['d','f','j','k'];
 const DANCES=[['stomp','Стомп'],['sway','Качка'],['jump','Прыжки'],['robot','Робот'],['side','Бочком'],['spin','Вертушка']];
-const DIFF={easy:{bpm:92,dens:.22,sub:1,look:3.2,jump:[-1,0,1],n:'Легко'},norm:{bpm:106,dens:.3,sub:2,look:2.9,jump:[-1,0,1,1,-1],n:'Норм'},hard:{bpm:120,dens:.38,sub:2,look:2.6,jump:[-1,1,2,-2,0,1,-1],n:'Хард'}};
+const DIFF={easy:{bpm:92,lv:1,look:3.2,n:'Легко'},norm:{bpm:106,lv:2,look:2.9,n:'Норм'},hard:{bpm:120,lv:3,look:2.6,n:'Хард'}};
+/* The song. Chords loop Am F G Em, one per bar. Each part is 4 bars: [beat in part, MIDI pitch, level].
+   Level 1 = main notes (all modes), 2 = added on Норм, 3 = added on Хард. */
+const MEL={
+  A:[[0,76,1],[1.5,74,3],[2,72,1],[3,69,2],[4,72,1],[5.5,71,3],[6,69,1],[7,65,2],[8,74,1],[9.5,72,3],[10,71,1],[11,67,2],[12,71,1],[13.5,69,3],[14,67,1],[15,64,2]],
+  B:[[0,69,1],[1,72,2],[2,76,1],[3.5,77,2],[5,76,2],[6,72,1],[7.5,74,2],[9,79,2],[10,74,1],[11.5,76,2],[13,74,3],[14,71,1],[15,67,2]],
+  C:[[0,69,1],[1,72,3],[2,76,1],[3,72,2],[4,69,1],[5,72,3],[6,77,1],[7,72,2],[8,71,1],[9,74,3],[10,79,1],[11,74,2],[12,67,1],[13,71,2],[14,76,1],[15.5,74,3]]
+};
+MEL.A2=MEL.A.slice(0,12).concat([[12,67,1],[13.5,71,3],[14,76,1],[15,74,2]]);
+const SONG=['A','A2','B','A2','C','C','B','A2'];
+const VOICE=[[64,69,72,76],[65,69,72,77],[67,71,74,79],[64,67,71,76]];
 const WIN_OK=.2,WIN_TOP=.085;
 const TAPS=['Привет. Я Клодик.','Ещё бит, пожалуйста.','Унц-унц-унц.','Удачи в компах.','Лови ноты.','Щекотно.','Я на рейве.'];
 const TUT=[
   {t:'Привет, это Клодик',p:'Он танцует под берлинский техно-бит где-то в космосе. Танец можно выбрать вверху сцены, а самого Клодика можно потыкать.'},
   {t:'Четыре панели, четыре тона',p:'Каждая панель внизу играет свою ноту, а Клодик в ответ машет лапой или топает. Нажми все четыре.',need:'pads'},
-  {t:'Ноты падают сверху',p:'Жми панель того же цвета в тот момент, когда нота касается белой линии. Поймай четыре ноты.',need:'practice'},
+  {t:'Ноты падают сверху',p:'Жми панель того же цвета, когда нота касается белой линии. Каждая нота — кусочек мелодии: попал, и она звучит точно в такт. Поймай четыре ноты.',need:'practice'},
   {t:'Очки и серия',p:'Точно в линию: «Точно», 100 очков. Чуть раньше или позже: «Хорошо», 50. Каждые 10 попаданий подряд увеличивают множитель, до ×4. Пропуск сбрасывает серию. На компьютере играй клавишами D F J K, пробел запускает игру.'},
-  {t:'Поехали',p:'Выбери сложность: Легко, Норм или Хард. Чем сложнее, тем быстрее темп и больше нот. Нажми «Старт», останови в любой момент.',last:true}
+  {t:'Поехали',p:'Выбери сложность. Мелодия везде одна и та же: на «Легко» в ней только главные ноты, на «Хард» — все, и темп быстрее. Нажми «Старт», останови в любой момент.',last:true}
 ];
 
 let st={dance:'stomp',diff:'norm',best:0,tut:false};
@@ -169,7 +179,7 @@ const timeOf=B=>time0+(B-beat0)*60/bpm;
 const setTempo=v=>{const t=clock();beat0=beatAt(t);time0=t;bpm=v};
 const save=()=>{try{localStorage.setItem('klodik2',JSON.stringify(st))}catch(e){}};
 
-let running=false,practice=false,notes=[],genBar=0,seed=1,score=0,combo=0,sess=null;
+let running=false,practice=false,notes=[],genBar=0,lastP=null,lastL=0,score=0,combo=0,sess=null;
 let judge={txt:'',c:'#ffffff',t:-9},padAt=[-9,-9,-9,-9],tapAt=-9,blinkAt=0,blinkUntil=0,happyUntil=0,bubbleT=0,K=2.4;
 let tutI=-1,tutPads=new Set(),tutHits=0;
 
@@ -311,7 +321,21 @@ function kick(t){const o=ctx.createOscillator();o.frequency.setValueAtTime(150,t
 function hiss(t,type,f,peak,dur,q){const s=ctx.createBufferSource();s.buffer=noise;const b=ctx.createBiquadFilter();b.type=type;b.frequency.value=f;if(q)b.Q.value=q;s.connect(b);b.connect(env(t,peak,dur));s.start(t);s.stop(t+dur+.02)}
 function bass(t,m){const o=ctx.createOscillator();o.type='sawtooth';o.frequency.value=mtof(m);const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.setValueAtTime(900,t);f.frequency.exponentialRampToValueAtTime(180,t+.1);o.connect(f);f.connect(env(t,.22,.12));o.start(t);o.stop(t+.14)}
 function padChord(t,r,c){const len=4*60/bpm;for(const iv of [0,c[1],c[2]]){const o=ctx.createOscillator();o.type='sawtooth';o.frequency.value=mtof(r+12+iv);o.detune.value=(Math.random()-.5)*14;const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=750;const v=ctx.createGain();v.gain.setValueAtTime(.0001,t);v.gain.linearRampToValueAtTime(.022,t+.4);v.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(f);f.connect(v);v.connect(master);v.connect(dly);o.start(t);o.stop(t+len+.05)}}
-function lead(t,m){const v=env(t,.12,.42,true);for(const [ty,dt] of [['sawtooth',-7],['square',7]]){const o=ctx.createOscillator();o.type=ty;o.frequency.value=mtof(m);o.detune.value=dt;const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.setValueAtTime(3400,t);f.frequency.exponentialRampToValueAtTime(700,t+.35);o.connect(f);f.connect(v);o.start(t);o.stop(t+.45)}}
+function voice(t,m,dur,peak,out){
+  const a=ctx.createGain(),end=t+dur,dec=t+.008+mn(.18,dur*.5);
+  a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(peak,t+.008);a.gain.exponentialRampToValueAtTime(peak*.55,dec);
+  a.gain.setValueAtTime(peak*.55,end);a.gain.exponentialRampToValueAtTime(.0001,end+.14);a.connect(out);
+  const f=ctx.createBiquadFilter();f.type='lowpass';f.Q.value=1.5;f.frequency.setValueAtTime(3600,t);f.frequency.exponentialRampToValueAtTime(1300,t+.3);f.connect(a);
+  let lg=null;
+  if(dur>.45){const lfo=ctx.createOscillator();lfo.frequency.value=5.2;lg=ctx.createGain();lg.gain.setValueAtTime(0,t);lg.gain.setValueAtTime(0,t+.25);lg.gain.linearRampToValueAtTime(9,t+.55);lfo.connect(lg);lfo.start(t);lfo.stop(end+.16)}
+  for(const [ty,dt] of [['sawtooth',-7],['square',7]]){const o=ctx.createOscillator();o.type=ty;o.frequency.value=mtof(m);o.detune.value=dt;if(lg)lg.connect(o.detune);o.connect(f);o.start(t);o.stop(end+.16)}
+}
+function pluck(t,m,dur,peak){const g=ctx.createGain();g.connect(master);g.connect(dly);voice(t,m,dur,peak,g)}
+function schedNote(n,j,t){
+  const nx=notes[j+1],gap=nx?nx.beat-n.beat:1,dur=mx(.16,mn(gap,2)*60/bpm*.92);
+  const g=ctx.createGain();g.gain.value=n.hit?1:0;g.connect(master);g.connect(dly);
+  n.g=g;n.at=t;voice(t,n.p,dur,.12,g);
+}
 function step(n,t){
   const s=md(n,16),bar=md(fl(n/16),4),r=ROOT[bar];
   if(s%4===0)kick(t);
@@ -326,7 +350,11 @@ function tick(){
   for(let guard=0;guard<64;guard++){
     const t=timeOf(nextStep/4)+off-lat;
     if(t>hz)break;
-    if(t>=ctx.currentTime-.02)step(nextStep,mx(t,ctx.currentTime));
+    if(t>=ctx.currentTime-.02){
+      const tt=mx(t,ctx.currentTime),B=nextStep/4;
+      step(nextStep,tt);
+      for(let j=0;j<notes.length;j++){const n=notes[j];if(n.beat>B+1e-6)break;if(!n.s&&abs(n.beat-B)<1e-6){n.s=1;schedNote(n,j,tt)}}
+    }
     nextStep++;
   }
 }
@@ -334,13 +362,17 @@ const wake=()=>{if(ensureAudio()){if(ctx.state==='suspended')ctx.resume();return
 
 /* ---------- game ---------- */
 function makeBar(i){
-  if(practice){notes.push({beat:i*4,lane:(i*2)%4},{beat:i*4+2,lane:(i*2+1)%4});return}
-  const D=DIFF[st.diff];let s=(seed+i*7919)%2147483646+1;const r=()=>(s=s*16807%2147483647)/2147483647;r();r();
-  let lane=fl(r()*4);
-  for(let k=0;k<4*D.sub;k++){
-    const B=i*4+k/D.sub,on=k%D.sub===0;
-    let pr=k===0?.75:D.dens*(on?1.5:.5);
-    if(r()<pr){lane=mx(0,mn(3,lane+D.jump[fl(r()*D.jump.length)]));notes.push({beat:B,lane})}
+  const L=practice?1:DIFF[st.diff].lv,sec=MEL[SONG[md(fl(i/4),SONG.length)]],lb=md(i,4),base=fl(i/4)*16;
+  for(const [bt,p,lv] of sec){
+    if(lv>L||bt<lb*4||bt>=lb*4+4)continue;
+    const B=base+bt,vc=VOICE[barOf(B)];
+    let lane=0,dm=99;vc.forEach((v,k)=>{const d=abs(v-p);if(d<dm){dm=d;lane=k}});
+    if(lastP!==null){
+      if(p>lastP&&lane<=lastL)lane=mn(3,lastL+1);
+      else if(p<lastP&&lane>=lastL)lane=mx(0,lastL-1);
+      else if(p===lastP)lane=lastL;
+    }
+    lastP=p;lastL=lane;notes.push({beat:B,lane,p});
   }
 }
 function setJudge(txt,c){judge={txt,c,t:clock()}}
@@ -352,9 +384,10 @@ function ui(){
 function startGame(prac){
   if(running)stopGame(false);
   const audio=wake();
-  practice=prac;notes=[];genBar=0;seed=fl(Math.random()*1e6)+1;combo=0;sess={per:0,good:0,miss:0,max:0};
+  practice=prac;notes=[];genBar=0;lastP=null;lastL=0;combo=0;sess={per:0,good:0,miss:0,max:0};
   if(!prac)score=0;
   bpm=prac?96:DIFF[st.diff].bpm;time0=clock()+.1;beat0=-4;nextStep=-16;running=true;
+  while(genBar<3)makeBar(genBar++);
   if(audio){clearInterval(timer);timer=setInterval(tick,25)}
   hud();ui();
 }
@@ -367,13 +400,14 @@ function stopGame(show){
 function press(i){
   const t=clock(),b=beatAt(t);padAt[i]=t;
   const pe=pads[i];pe.classList.add('on');clearTimeout(pe._t);pe._t=setTimeout(()=>pe.classList.remove('on'),110);
-  if(wake()){const bar=barOf(b);lead(ctx.currentTime,ROOT[bar]+24+CH[bar][i])}
+  const audio=wake(),tone=VOICE[barOf(b+.25)][i];
   if(tutI>=0&&TUT[tutI].need==='pads'){tutPads.add(i);tutUpd()}
-  if(!running)return;
+  if(!running){if(audio)pluck(ctx.currentTime,tone,.5,.12);return}
   let best=null,bd=1e9;
   for(const n of notes){if(n.lane!==i||n.hit||n.miss)continue;const d=abs(n.beat-b)*60/bpm;if(d<bd){bd=d;best=n}}
-  if(!best||bd>WIN_OK)return;
-  best.hit=true;best.hitT=t;combo++;sess.max=mx(sess.max,combo);
+  if(!best||bd>WIN_OK){if(audio)pluck(ctx.currentTime,tone,.2,.05);return}
+  best.hit=true;best.hitT=t;
+  if(best.g&&ctx){const now=ctx.currentTime;if(now<best.at)best.g.gain.setValueAtTime(1,now);else best.g.gain.setTargetAtTime(1,now,.01)}combo++;sess.max=mx(sess.max,combo);
   const mult=mn(4,1+fl(combo/10));
   if(bd<WIN_TOP){sess.per++;if(!practice)score+=100*mult;setJudge('Точно',LC[i]);happyUntil=t+.2;burst(5,[LC[i]])}
   else{sess.good++;if(!practice)score+=50*mult;setJudge('Хорошо','#cfcdc9')}
@@ -401,7 +435,7 @@ function burst(n,cols,wide){
 }
 function tickle(){
   tapAt=clock();say(TAPS[fl(Math.random()*TAPS.length)]);burst(8,['#da7756','#f2efe9']);
-  if(wake()){const t=ctx.currentTime;lead(t,81);lead(t+.08,88)}
+  if(wake()){const t=ctx.currentTime;pluck(t,81,.14,.1);pluck(t+.08,88,.22,.1)}
 }
 
 /* ---------- tutorial ---------- */
