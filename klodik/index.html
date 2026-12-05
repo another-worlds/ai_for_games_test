@@ -150,7 +150,8 @@ const md=(a,n)=>((a%n)+n)%n;
 const LC=['#da7756','#f2efe9','#7fa7c9','#e5484d'];
 const KEYS=['d','f','j','k'];
 const DANCES=[['stomp','Стомп'],['sway','Качка'],['jump','Прыжки'],['robot','Робот'],['side','Бочком'],['spin','Вертушка']];
-const DIFF={easy:{bpm:100,dens:.3,sub:2,n:'Легко'},norm:{bpm:120,dens:.42,sub:2,n:'Норм'},hard:{bpm:132,dens:.48,sub:4,n:'Хард'}};
+const DIFF={easy:{bpm:92,dens:.22,sub:1,look:3.2,jump:[-1,0,1],n:'Легко'},norm:{bpm:106,dens:.3,sub:2,look:2.9,jump:[-1,0,1,1,-1],n:'Норм'},hard:{bpm:120,dens:.38,sub:2,look:2.6,jump:[-1,1,2,-2,0,1,-1],n:'Хард'}};
+const WIN_OK=.2,WIN_TOP=.085;
 const TAPS=['Привет. Я Клодик.','Ещё бит, пожалуйста.','Унц-унц-унц.','Удачи в компах.','Лови ноты.','Щекотно.','Я на рейве.'];
 const TUT=[
   {t:'Привет, это Клодик',p:'Он танцует под берлинский техно-бит где-то в космосе. Танец можно выбрать вверху сцены, а самого Клодика можно потыкать.'},
@@ -226,7 +227,7 @@ function rr(x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.
 function drawHW(t,b){
   g.setTransform(DPR,0,0,DPR,0,0);g.clearRect(0,0,HW,HH);
   if(!HW)return;
-  const gap=8,lw=(HW-gap*3)/4,hy=HH-16,look=practice?2.6:2.2,ppb=(hy+10)/look;
+  const gap=8,lw=(HW-gap*3)/4,hy=HH-16,look=practice?3:DIFF[st.diff].look,ppb=(hy+10)/look;
   for(let i=0;i<4;i++){
     const x=i*(lw+gap);g.fillStyle='#0b0b0f';rr(x,0,lw,HH,12);g.fill();
     g.strokeStyle='#1c1c23';g.lineWidth=1;rr(x+.5,.5,lw-1,HH-1,12);g.stroke();
@@ -255,7 +256,7 @@ function frame(){
   const t=clock(),b=beatAt(t),p=b-fl(b);
   if(running){
     while(genBar*4<b+10)makeBar(genBar++);
-    for(const n of notes)if(!n.hit&&!n.miss&&(b-n.beat)*60/bpm>.16){n.miss=true;combo=0;sess.miss++;setJudge('Мимо','#8a8a95');hud()}
+    for(const n of notes)if(!n.hit&&!n.miss&&(b-n.beat)*60/bpm>WIN_OK){n.miss=true;combo=0;sess.miss++;setJudge('Мимо','#8a8a95');hud()}
     while(notes.length&&notes[0].beat<b-3)notes.shift();
   }
   const o=pose(st.dance,b);
@@ -338,8 +339,8 @@ function makeBar(i){
   let lane=fl(r()*4);
   for(let k=0;k<4*D.sub;k++){
     const B=i*4+k/D.sub,on=k%D.sub===0;
-    let pr=k===0?.9:D.dens*(on?1.5:.75);if(D.sub===4&&k%2===1)pr*=.45;
-    if(r()<pr){lane=mx(0,mn(3,lane+[-1,1,2,-2,0,1,-1][fl(r()*7)]));notes.push({beat:B,lane})}
+    let pr=k===0?.75:D.dens*(on?1.5:.5);
+    if(r()<pr){lane=mx(0,mn(3,lane+D.jump[fl(r()*D.jump.length)]));notes.push({beat:B,lane})}
   }
 }
 function setJudge(txt,c){judge={txt,c,t:clock()}}
@@ -371,10 +372,10 @@ function press(i){
   if(!running)return;
   let best=null,bd=1e9;
   for(const n of notes){if(n.lane!==i||n.hit||n.miss)continue;const d=abs(n.beat-b)*60/bpm;if(d<bd){bd=d;best=n}}
-  if(!best||bd>.16)return;
+  if(!best||bd>WIN_OK)return;
   best.hit=true;best.hitT=t;combo++;sess.max=mx(sess.max,combo);
   const mult=mn(4,1+fl(combo/10));
-  if(bd<.06){sess.per++;if(!practice)score+=100*mult;setJudge('Точно',LC[i]);happyUntil=t+.2;burst(5,[LC[i]])}
+  if(bd<WIN_TOP){sess.per++;if(!practice)score+=100*mult;setJudge('Точно',LC[i]);happyUntil=t+.2;burst(5,[LC[i]])}
   else{sess.good++;if(!practice)score+=50*mult;setJudge('Хорошо','#cfcdc9')}
   if(practice){tutHits++;tutUpd()}
   else{
