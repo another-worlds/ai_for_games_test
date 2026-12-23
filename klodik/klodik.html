@@ -40,15 +40,20 @@ h1{margin:0;font:600 clamp(18px,4.8vw,26px)/1.05 Unbounded,sans-serif;letter-spa
 .fx{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .px{position:absolute;width:7px;height:7px;animation:spark .8s ease-out forwards}
 @keyframes spark{to{transform:translate(var(--dx),var(--dy));opacity:0}}
-.tut{position:absolute;top:10px;left:10px;right:10px;margin:0 auto;max-width:440px;background:rgba(9,9,13,.95);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:none}
+.tut{position:absolute;top:10px;left:10px;right:10px;margin:0 auto;max-width:440px;max-height:calc(100% - 20px);overflow-y:auto;background:rgba(9,9,13,.95);border:1px solid var(--line);border-radius:16px;padding:12px 16px;display:none;outline:none}
 .tut.on{display:block}
+.th{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .stage.tutoring .dances,.stage.tutoring .bubble{visibility:hidden}
 .tut small{font-size:13px;color:var(--mute)}
-.tut h2{margin:2px 0 6px;font:600 17px/1.2 Unbounded,sans-serif}
-.tut p{margin:0 0 10px;font-size:14.5px;color:#cfcdc9}
-.prog{display:flex;gap:6px;margin-bottom:12px}
-.prog i{width:26px;height:6px;border-radius:3px;background:#25252d}
+.tut h2{margin:0 0 4px;font:600 17px/1.25 Unbounded,sans-serif}
+.tut p{margin:0 0 8px;font-size:14.5px;color:#cfcdc9}
+.prog{display:flex;gap:5px}
+.prog i{width:18px;height:6px;border-radius:3px;background:#25252d}
 .tb{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.big{font:600 30px/1.1 Unbounded,sans-serif;font-variant-numeric:tabular-nums;color:var(--clay)}
+.rs{display:flex;justify-content:space-between;gap:6px;margin:8px 0 6px}
+.rs div{display:grid;line-height:1.2}
+.rs b{font:600 16px Unbounded,sans-serif;font-variant-numeric:tabular-nums}
 .ghost{min-height:44px;padding:0 10px;color:var(--mute);font-weight:600}
 .next{min-height:44px;padding:0 20px;border-radius:12px;background:var(--clay);color:var(--dark);font:600 14px Unbounded,sans-serif}
 .next:disabled{background:#25252d;color:var(--mute);cursor:default}
@@ -77,12 +82,19 @@ h1{margin:0;font:600 clamp(18px,4.8vw,26px)/1.05 Unbounded,sans-serif;letter-spa
 .hw{height:auto;flex:1;min-height:240px}
 }
 @media(max-width:520px){.tw{display:none}.hud{gap:12px}}
-@media(max-height:620px){.hw{height:110px}.pad{height:56px}}
+@media(max-width:360px){.start{min-width:88px;padding:0 10px}.seg button{font-size:13px}.bar{gap:6px}}
+@media(max-height:620px){.hw{height:110px}.pad{height:56px}.tut{padding:10px 14px}.tut p{font-size:14px;line-height:1.38}.big{font-size:24px}.rs{margin:4px 0 2px}}
+@media(orientation:landscape) and (max-height:560px){
+.app{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"h h" "s b" "s g";grid-template-rows:auto auto minmax(0,1fr);column-gap:12px;row-gap:6px}
+h1{font-size:18px}.hud div{display:flex;align-items:baseline;gap:6px}
+.stage{min-height:0}.hw{height:auto;flex:1;min-height:0}
+}
+@media(orientation:landscape) and (max-width:640px){.start{min-width:72px;padding:0 8px}.seg{padding:3px 2px}.seg button{font-size:12.5px}.help{width:40px}.bar{gap:5px}}
 @media(prefers-reduced-motion:reduce){.px,.glow{animation:none}.px{display:none}}
 </style>
 </head>
 <body>
-<div class="app">
+<main class="app">
   <header>
     <h1>Клодик<span class="tw"> танцует</span></h1>
     <div class="hud"><div><small>Очки</small><b id="sc">0</b></div><div><small>Серия</small><b id="cb">0</b></div><div><small>Рекорд</small><b id="bs">0</b></div></div>
@@ -125,7 +137,8 @@ h1{margin:0;font:600 clamp(18px,4.8vw,26px)/1.05 Unbounded,sans-serif;letter-spa
     <div class="dances" id="dances"></div>
     <div class="bubble" id="bubble"></div>
     <div class="fx" id="fx"></div>
-    <div class="tut" id="tut" role="dialog" aria-live="polite"></div>
+    <div class="tut" id="tut" role="dialog" aria-label="Обучение" tabindex="-1"></div>
+    <div class="tut" id="res" role="dialog" aria-label="Итоги" tabindex="-1"></div>
   </div>
 
   <div class="bar">
@@ -138,7 +151,7 @@ h1{margin:0;font:600 clamp(18px,4.8vw,26px)/1.05 Unbounded,sans-serif;letter-spa
     <div class="hw" id="hwBox"><canvas id="hw" aria-label="Дорожки с нотами"></canvas></div>
     <div class="pads" id="pads"></div>
   </div>
-</div>
+</main>
 
 <script>
 {
@@ -160,18 +173,20 @@ const MEL={
 };
 MEL.A2=MEL.A.slice(0,12).concat([[12,67,1],[13.5,71,3],[14,76,1],[15,74,2]]);
 const SONG=['A','A2','B','A2','C','C','B','A2'];
+const BARS=SONG.length*4,END=BARS*4; // one run = the whole song once
 const VOICE=[[64,69,72,76],[65,69,72,77],[67,71,74,79],[64,67,71,76]];
 const WIN_OK=.2,WIN_TOP=.085;
 const TAPS=['Привет. Я Клодик.','Ещё бит, пожалуйста.','Унц-унц-унц.','Удачи в компах.','Лови ноты.','Щекотно.','Я на рейве.'];
 const TUT=[
-  {t:'Привет, это Клодик',p:'Он танцует под берлинский техно-бит где-то в космосе. Танец можно выбрать вверху сцены, а самого Клодика можно потыкать.'},
-  {t:'Четыре панели, четыре тона',p:'Каждая панель внизу играет свою ноту, а Клодик в ответ машет лапой или топает. Нажми все четыре.',need:'pads'},
-  {t:'Ноты падают сверху',p:'Жми панель того же цвета, когда нота касается белой линии. Каждая нота — кусочек мелодии: попал, и она звучит точно в такт. Поймай четыре ноты.',need:'practice'},
-  {t:'Очки и серия',p:'Точно в линию: «Точно», 100 очков. Чуть раньше или позже: «Хорошо», 50. Каждые 10 попаданий подряд увеличивают множитель, до ×4. Пропуск сбрасывает серию. На компьютере играй клавишами D F J K, пробел запускает игру.'},
-  {t:'Поехали',p:'Выбери сложность. Мелодия везде одна и та же: на «Легко» в ней только главные ноты, на «Хард» — все, и темп быстрее. Нажми «Старт», останови в любой момент.',last:true}
+  {t:'Привет, это Клодик',p:'Он танцует техно в космосе. Потыкай его, он не против.'},
+  {t:'Четыре тона',p:'У каждой панели внизу своя нота, а Клодик на неё отвечает. Нажми все четыре.',need:'pads'},
+  {t:'Лови ноты',p:'Жми панель того же цвета, когда нота касается белой линии. Поймай четыре.',need:'practice'},
+  {t:'Очки и серия',p:'10 попаданий подряд повышают множитель, до ×4. Промах или лишнее нажатие обнуляет серию.'},
+  {t:'Поехали',p:'Песня идёт чуть больше минуты, в конце будут итоги. Сложность выбирается под сценой.',keys:'На компьютере: D F J K, пробел — старт.',last:true}
 ];
 
-let st={dance:'stomp',diff:'norm',best:0,tut:false};
+let st={dance:'stomp',diff:'norm',best:0,bests:{},tut:false}; // best = old endless-mode record, kept but not shown
+const bestOf=()=>+st.bests[st.diff]||0;
 let bpm=120,beat0=0,time0=performance.now()/1000;
 const clock=()=>performance.now()/1000;
 const beatAt=t=>beat0+(t-time0)*bpm/60;
@@ -180,7 +195,7 @@ const setTempo=v=>{const t=clock();beat0=beatAt(t);time0=t;bpm=v};
 const save=()=>{try{localStorage.setItem('klodik2',JSON.stringify(st))}catch(e){}};
 
 let running=false,practice=false,notes=[],genBar=0,lastP=null,lastL=0,score=0,combo=0,sess=null;
-let judge={txt:'',c:'#ffffff',t:-9},padAt=[-9,-9,-9,-9],tapAt=-9,blinkAt=0,blinkUntil=0,happyUntil=0,bubbleT=0,K=2.4;
+let judge={txt:'',c:'#ffffff',t:-9},padAt=[-9,-9,-9,-9],tapAt=-9,blinkAt=0,blinkUntil=0,happyUntil=0,bubbleT=0,K=2.4,Kcard=1.4; // Kcard = size while a card covers part of the stage
 let tutI=-1,tutPads=new Set(),tutHits=0;
 
 /* ---------- scene ---------- */
@@ -256,16 +271,18 @@ function drawHW(t,b){
   }
   g.textAlign='center';g.textBaseline='middle';
   const ja=1-(t-judge.t)/.7;
-  if(ja>0){g.font='600 16px Unbounded, sans-serif';g.fillStyle=hexA(judge.c,ja);g.fillText(judge.txt+(combo>9&&judge.txt!=='Мимо'?'  ×'+mn(4,1+fl(combo/10)):''),HW/2,hy-34-(1-ja)*10)}
+  if(ja>0){g.font='600 16px Unbounded, sans-serif';g.fillStyle=hexA(judge.c,ja);g.fillText(judge.txt+(combo>9&&(judge.txt==='Точно'||judge.txt==='Хорошо')?'  ×'+mn(4,1+fl(combo/10)):''),HW/2,hy-34-(1-ja)*10)}
   if(running&&b<0){const n=Math.ceil(-b),f=-b-fl(-b);g.font='600 40px Unbounded, sans-serif';g.fillStyle=`rgba(236,235,232,${(.25+.75*f).toFixed(3)})`;g.fillText(n,HW/2,hy*.45)}
+  if(running&&!practice){g.fillStyle='#1c1c23';g.fillRect(0,0,HW,3);g.fillStyle='#da7756';g.fillRect(0,0,HW*mx(0,mn(1,b/END)),3)}
   if(!running&&tutI<0){g.font='600 15px Unbounded, sans-serif';g.fillStyle='#ecebe8';g.fillText('Нажми «Старт»',HW/2,hy*.4);g.font='500 13px Manrope, sans-serif';g.fillStyle='#8a8a95';g.fillText('или просто играй на панелях',HW/2,hy*.4+22)}
 }
 
 /* ---------- frame ---------- */
 function frame(){
   const t=clock(),b=beatAt(t),p=b-fl(b);
+  if(running&&!practice&&b>=END+2)stopGame('end');
   if(running){
-    while(genBar*4<b+10)makeBar(genBar++);
+    while(genBar*4<b+10&&(practice||genBar<BARS))makeBar(genBar++);
     for(const n of notes)if(!n.hit&&!n.miss&&(b-n.beat)*60/bpm>WIN_OK){n.miss=true;combo=0;sess.miss++;setJudge('Мимо','#8a8a95');hud()}
     while(notes.length&&notes[0].beat<b-3)notes.shift();
   }
@@ -276,7 +293,7 @@ function frame(){
   const ta=t-tapAt;if(ta<.5){const k=1-ta/.5;o.y-=30*S(PI*ta/.5);o.aL+=45*k;o.aR+=45*k}
   if(RM){o.x*=.5;o.y*=.5;o.rot*=.5}
   o.y=Math.round(o.y/2)*2;
-  const Ke=tutI>=0&&K<1.9?1.4:K,cx=200+o.x*Ke/2.4;
+  const Ke=stage.classList.contains('tutoring')?Kcard:K,cx=200+o.x*Ke/2.4;
   kl.setAttribute('transform',`translate(${cx} ${350+o.y}) rotate(${o.rot}) scale(${o.sx*Ke} ${o.sy*Ke})`);
   armL.setAttribute('transform',`rotate(${o.aL} -40 -50)`);
   armR.setAttribute('transform',`rotate(${-o.aR} 40 -50)`);
@@ -337,6 +354,7 @@ function schedNote(n,j,t){
   n.g=g;n.at=t;voice(t,n.p,dur,.12,g);
 }
 function step(n,t){
+  if(!practice&&n>=END*4){if(n===END*4){kick(t);hiss(t,'highpass',6000,.2,1.1);padChord(t,ROOT[0],CH[0]);pluck(t,69,1.1,.1)}return}
   const s=md(n,16),bar=md(fl(n/16),4),r=ROOT[bar];
   if(s%4===0)kick(t);
   if(s===4||s===12){hiss(t,'bandpass',1300,.45,.17,.8);hiss(t+.012,'bandpass',1300,.3,.15,.8)}
@@ -376,26 +394,36 @@ function makeBar(i){
   }
 }
 function setJudge(txt,c){judge={txt,c,t:clock()}}
-function hud(){$('#sc').textContent=score;$('#cb').textContent=combo;$('#bs').textContent=st.best}
+function hud(){$('#sc').textContent=score;$('#cb').textContent=combo;$('#bs').textContent=bestOf()}
 function ui(){
   const b=$('#start'),on=running&&!practice;b.textContent=on?'Стоп':'Старт';b.setAttribute('aria-pressed',on);
   for(const x of document.querySelectorAll('#seg button')){x.setAttribute('aria-pressed',x.dataset.d===st.diff);x.disabled=running}
 }
 function startGame(prac){
-  if(running)stopGame(false);
+  if(running)stopGame();
+  resClose();
   const audio=wake();
-  practice=prac;notes=[];genBar=0;lastP=null;lastL=0;combo=0;sess={per:0,good:0,miss:0,max:0};
+  practice=prac;notes=[];genBar=0;lastP=null;lastL=0;combo=0;sess={per:0,good:0,miss:0,extra:0,max:0,was:bestOf()};laneHit.fill(-9);strays=[];
   if(!prac)score=0;
   bpm=prac?96:DIFF[st.diff].bpm;time0=clock()+.1;beat0=-4;nextStep=-16;running=true;
   while(genBar<3)makeBar(genBar++);
   if(audio){clearInterval(timer);timer=setInterval(tick,25)}
   hud();ui();
 }
-function stopGame(show){
+/* why: 'end' = song finished, 'stop' = player stopped, 'cut' = app was hidden, nothing = no results card */
+function stopGame(why){
   const was=practice;running=false;practice=false;notes=[];clearInterval(timer);
-  setTempo(DIFF[st.diff].bpm);
-  if(show&&!was&&sess){const tot=sess.per+sess.good+sess.miss,acc=tot?Math.round((sess.per+sess.good*.5)/tot*100):0;say(`Счёт ${score}. Точность ${acc}%. Лучшая серия ${sess.max}.`,4.5)}
-  combo=0;hud();ui();
+  setTempo(DIFF[st.diff].bpm);combo=0;hud();ui();
+  if(why&&!was&&sess.per+sess.good+sess.miss)resShow(why);
+}
+const laneHit=[-9,-9,-9,-9];
+let strays=[]; // times of recent stray presses; 4 within 2 s = mashing, hits give no points until it stops
+/* a press with no note near it: points stay, the streak resets, accuracy drops */
+function stray(i,t,b){
+  if(practice||b<0||b>=END||t-laneHit[i]<.25)return;
+  sess.extra++;combo=0;strays.push(t);
+  const early=notes.some(n=>n.lane===i&&!n.hit&&!n.miss&&(n.beat-b)*60/bpm<WIN_OK+.25&&n.beat>b);
+  setJudge(early?'Рано':'Лишнее','#8a8a95');hud();
 }
 function press(i){
   const t=clock(),b=beatAt(t);padAt[i]=t;
@@ -405,16 +433,18 @@ function press(i){
   if(!running){if(audio)pluck(ctx.currentTime,tone,.5,.12);return}
   let best=null,bd=1e9;
   for(const n of notes){if(n.lane!==i||n.hit||n.miss)continue;const d=abs(n.beat-b)*60/bpm;if(d<bd){bd=d;best=n}}
-  if(!best||bd>WIN_OK){if(audio)pluck(ctx.currentTime,tone,.2,.05);return}
-  best.hit=true;best.hitT=t;
+  if(!best||bd>WIN_OK){if(audio)pluck(ctx.currentTime,tone,.2,.05);stray(i,t,b);return}
+  best.hit=true;best.hitT=t;laneHit[i]=t;
   if(best.g&&ctx){const now=ctx.currentTime;if(now<best.at)best.g.gain.setValueAtTime(1,now);else best.g.gain.setTargetAtTime(1,now,.01)}combo++;sess.max=mx(sess.max,combo);
-  const mult=mn(4,1+fl(combo/10));
-  if(bd<WIN_TOP){sess.per++;if(!practice)score+=100*mult;setJudge('Точно',LC[i]);happyUntil=t+.2;burst(5,[LC[i]])}
+  strays=strays.filter(x=>t-x<2);
+  const mult=strays.length>=4?0:mn(4,1+fl(combo/10));
+  if(!mult){sess.good++;setJudge('Не стучи','#8a8a95')}
+  else if(bd<WIN_TOP){sess.per++;if(!practice)score+=100*mult;setJudge('Точно',LC[i]);happyUntil=t+.2;burst(5,[LC[i]])}
   else{sess.good++;if(!practice)score+=50*mult;setJudge('Хорошо','#cfcdc9')}
   if(practice){tutHits++;tutUpd()}
   else{
     if(combo%25===0){burst(36,LC,true);say(`Серия ${combo}. Красиво.`)}
-    if(score>st.best){st.best=score;save()}
+    if(score>bestOf()){st.bests[st.diff]=score;save()}
   }
   hud();
 }
@@ -438,16 +468,31 @@ function tickle(){
   if(wake()){const t=ctx.currentTime;pluck(t,81,.14,.1);pluck(t+.08,88,.22,.1)}
 }
 
+/* ---------- results ---------- */
+const res=$('#res');
+function resShow(why){
+  const {per,good,miss,extra,max,was}=sess,tot=per+good+miss,acc=Math.round((per+good*.5)/(tot+extra)*100);
+  const title=why==='stop'?'Остановлено':why==='cut'?'Партия прервана':acc>=90?'Космос!':acc>=70?'Отличный рейв':acc>=45?'Хороший разогрев':'Первый танец';
+  const cell=(n,v)=>`<div><small>${n}</small><b>${v}</b></div>`;
+  res.innerHTML=`<div class="th"><h2>${title}</h2><small>${DIFF[st.diff].n}</small></div><div class="th"><div class="big">${score}</div>${score>was?'<small>Новый рекорд</small>':''}</div><div class="rs">${cell('Точность',acc+'%')}${cell('Серия',max)}${cell('Мимо',miss)}${cell('Лишние',extra)}</div><div class="tb"><button class="ghost" data-a="close">Закрыть</button><button class="next" data-a="again">Ещё раз</button></div>`;
+  stage.classList.add('tutoring');res.classList.add('on');res.focus({preventScroll:true});
+  if(why==='end'&&acc>=45)burst(36,LC,true);
+}
+function resClose(){if(!res.classList.contains('on'))return;res.classList.remove('on');if(tutI<0)stage.classList.remove('tutoring')}
+res.addEventListener('click',e=>{const a=e.target.closest('button')?.dataset.a;if(a==='again')startGame(false);else if(a==='close')resClose()});
+
 /* ---------- tutorial ---------- */
 const tut=$('#tut');
 function tutShow(i){
   if(i<0||i>=TUT.length){tutClose();return}
-  tutI=i;const s=TUT[i];
+  resClose();tutI=i;const s=TUT[i];
   stage.classList.add('tutoring');tut.classList.add('on');
   const prog=s.need?`<div class="prog">${'<i></i>'.repeat(4)}</div>`:'';
-  tut.innerHTML=`<small>Шаг ${i+1} из ${TUT.length}</small><h2>${s.t}</h2><p>${s.p}</p>${prog}<div class="tb"><button class="ghost" data-a="skip">${s.last?'Закрыть':'Пропустить'}</button><button class="next" data-a="next">${s.last?'Старт':'Дальше'}</button></div>`;
+  const keys=s.keys&&matchMedia('(hover:hover) and (pointer:fine)').matches?' '+s.keys:'';
+  tut.innerHTML=`<div class="th"><h2>${s.t}</h2>${prog||`<small>${i+1} из ${TUT.length}</small>`}</div><p>${s.p}${keys}</p><div class="tb"><button class="ghost" data-a="skip">${s.last?'Закрыть':'Пропустить'}</button><button class="next" data-a="next">${s.last?'Старт':'Дальше'}</button></div>`;
+  tut.focus({preventScroll:true});
   tutPads.clear();tutHits=0;
-  if(s.need==='practice')startGame(true);else if(practice)stopGame(false);
+  if(s.need==='practice')startGame(true);else if(practice)stopGame();
   $('#pads').classList.toggle('glow',!!s.need);$('#hwBox').classList.toggle('glow',s.need==='practice');$('#start').classList.toggle('glow',!!s.last);
   tutUpd();
 }
@@ -461,7 +506,7 @@ function tutUpd(){
 function tutClose(){
   tut.classList.remove('on');stage.classList.remove('tutoring');tutI=-1;
   for(const id of ['#pads','#hwBox','#start'])$(id).classList.remove('glow');
-  if(practice)stopGame(false);
+  if(practice)stopGame();
   st.tut=true;save();
 }
 tut.addEventListener('click',e=>{
@@ -476,26 +521,29 @@ $('#dances').innerHTML=DANCES.map(([id,n],i)=>`<button class="dance" data-id="${
 function setDance(id){st.dance=id;for(const b of document.querySelectorAll('.dance'))b.setAttribute('aria-pressed',b.dataset.id===id);save()}
 $('#dances').addEventListener('click',e=>{const b=e.target.closest('.dance');if(b)setDance(b.dataset.id)});
 $('#seg').innerHTML=Object.entries(DIFF).map(([k,v])=>`<button data-d="${k}" aria-pressed="false">${v.n}</button>`).join('');
-$('#seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||running)return;st.diff=b.dataset.d;setTempo(DIFF[st.diff].bpm);save();ui()});
+$('#seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||running)return;st.diff=b.dataset.d;setTempo(DIFF[st.diff].bpm);save();hud();ui()});
 $('#pads').innerHTML=LC.map((c,i)=>`<button class="pad" style="--c:${c}" aria-label="Тон ${i+1}, клавиша ${KEYS[i].toUpperCase()}"><i></i><span>${KEYS[i].toUpperCase()}</span></button>`).join('');
 const pads=[...document.querySelectorAll('.pad')];
 pads.forEach((p,i)=>{
   p.addEventListener('pointerdown',e=>{e.preventDefault();press(i)});
   p.addEventListener('click',e=>{if(e.detail===0)press(i)});
 });
-$('#start').addEventListener('click',()=>{if(tutI>=0)tutClose();if(running&&!practice)stopGame(true);else startGame(false)});
-$('#help').addEventListener('click',()=>{if(running&&!practice)stopGame(false);tutShow(0)});
+$('#start').addEventListener('click',()=>{if(tutI>=0)tutClose();if(running&&!practice)stopGame('stop');else startGame(false)});
+$('#help').addEventListener('click',()=>{if(running&&!practice)stopGame();tutShow(0)});
 kl.addEventListener('pointerdown',e=>{e.preventDefault();tickle()});
 kl.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();tickle()}});
 addEventListener('keydown',e=>{
   if(e.repeat||e.metaKey||e.ctrlKey||e.altKey)return;
   const k=e.key.toLowerCase(),li=KEYS.indexOf(k)>=0?KEYS.indexOf(k):['в','а','о','л'].indexOf(k);
   if(li>=0){e.preventDefault();press(li);return}
-  if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();if(running&&!practice)stopGame(true);else if(tutI<0)startGame(false)}
-  if(e.key==='Escape'&&tutI>=0)tutClose();
+  if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();if(running&&!practice)stopGame('stop');else if(tutI<0)startGame(false)}
+  if(e.key==='Escape'){if(tutI>=0)tutClose();else resClose()}
   const n=+e.key;if(n>=1&&n<=DANCES.length)setDance(DANCES[n-1][0]);
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)stopGame(false)});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){if(running)stopGame('cut')}
+  else if(tutI>=0&&TUT[tutI].need==='practice'&&!running&&tutHits<4)tutShow(tutI);
+});
 
 function start(data){
   let saved={};try{saved=JSON.parse(localStorage.getItem('klodik2')||'{}')}catch(e){}
@@ -503,10 +551,11 @@ function start(data){
   if(!DANCES.some(d=>d[0]===st.dance))st.dance='stomp';
   if(!DIFF[st.diff])st.diff='norm';
   st.best=+st.best||0;
+  if(!st.bests||typeof st.bests!=='object')st.bests={};
   setTempo(DIFF[st.diff].bpm);setDance(st.dance);hud();ui();
-  const fit=()=>{K=stage.clientWidth/mx(1,stage.clientHeight)<1.05?1.8:1.9};
+  const fit=()=>{const h=stage.clientHeight;K=stage.clientWidth/mx(1,h)<1.05?1.8:1.9;Kcard=h<300?1.1:h<420?1.4:K};
   const fitObs=new ResizeObserver(fit);fitObs.observe(stage);fit();
-  window.claude?.hot?.snapshot?.(()=>({dance:st.dance,diff:st.diff,best:st.best,tut:st.tut}));
+  window.claude?.hot?.snapshot?.(()=>({dance:st.dance,diff:st.diff,best:st.best,bests:st.bests,tut:st.tut}));
   if(!st.tut)setTimeout(()=>tutShow(0),500);else setTimeout(()=>say('Привет. Я Клодик.'),400);
   requestAnimationFrame(frame);
 }
